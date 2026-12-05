@@ -81,6 +81,9 @@ class LiveTripActivity : ComponentActivity(), SensorEventListener, LocationListe
 
     private var sensorListening = false
     private var locationListening = false
+    // True when GPS is on the slower interval used while the vehicle is stopped.
+    private var usingStationaryGps = false
+    private var notMovingSince = 0L
 
     private val gravity = FloatArray(3)
     private var gravityReady = false
@@ -193,10 +196,10 @@ class LiveTripActivity : ComponentActivity(), SensorEventListener, LocationListe
         }
         try {
             // Registered even if a provider is switched off, so turning it on mid-trip starts giving fixes.
-            for (provider in providers) {
-                locationManager.requestLocationUpdates(provider, 1000L, 0f, this)
-            }
+            // Start on the fast interval; adjustGpsRateForMovement() will ease off after a short stop.
+            requestGpsUpdates(stationary = false)
             locationListening = true
+            notMovingSince = 0L
             // Start with a recent known position (under 2 minutes old) so the first bumps get a location.
             // Keep a fix already collected during this trip; do not replace it on resume.
             if (viewModel.bumpLocation == null) {
@@ -258,6 +261,50 @@ class LiveTripActivity : ComponentActivity(), SensorEventListener, LocationListe
     // GPS: trip distance, current speed and bump locations
     override fun onLocationChanged(location: Location) {
         viewModel.onLocationChanged(location)
+        adjustGpsRateForMovement()
+    }
+
+    /**
+     * After a short period of being stopped, drop GPS to a slower interval (and a larger
+     * minimum distance) to save battery. Switch back to 1-second updates as soon as the
+     * vehicle is moving again. The request is replaced only when the mode actually changes.
+     */
+    @Suppress("MissingPermission")
+    private fun adjustGpsRateForMovement() {
+        if (!locationListening || viewModel.ended) return
+        if (!hasLocationPermission()) return
+        val now = System.currentTimeMillis()
+        if (viewModel.isVehicleMoving(now)) {
+            notMovingSince = 0L
+            if (usingStationaryGps) {
+                try {
+                    requestGpsUpdates(stationary = false)
+                } catch (_: SecurityException) {
+                    viewModel.updateGpsStatus(R.string.status_permission_denied)
+                }
+            }
+            return
+        }
+        if (notMovingSince == 0L) notMovingSince = now
+        if (!usingStationaryGps && now - notMovingSince >= GPS_STATIONARY_AFTER_MS) {
+            try {
+                requestGpsUpdates(stationary = true)
+            } catch (_: SecurityException) {
+                viewModel.updateGpsStatus(R.string.status_permission_denied)
+            }
+        }
+    }
+
+    @Suppress("MissingPermission")
+    private fun requestGpsUpdates(stationary: Boolean) {
+        val minTime = if (stationary) GPS_STATIONARY_MIN_TIME_MS else GPS_MOVING_MIN_TIME_MS
+        val minDistance = if (stationary) GPS_STATIONARY_MIN_DISTANCE_M else 0f
+        val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+            .filter { it in locationManager.allProviders }
+        for (provider in providers) {
+            locationManager.requestLocationUpdates(provider, minTime, minDistance, this)
+        }
+        usingStationaryGps = stationary
     }
 
     @Deprecated("Required on API < 30")
@@ -280,6 +327,8 @@ class LiveTripActivity : ComponentActivity(), SensorEventListener, LocationListe
         if (locationListening) {
             locationManager.removeUpdates(this)
             locationListening = false
+            usingStationaryGps = false
+            notMovingSince = 0L
         }
     }
 
@@ -299,6 +348,13 @@ class LiveTripActivity : ComponentActivity(), SensorEventListener, LocationListe
         stopSensors()
         viewModel.persistTrip()
         super.onDestroy()
+    }
+
+    private companion object {
+        const val GPS_MOVING_MIN_TIME_MS = 1000L
+        const val GPS_STATIONARY_MIN_TIME_MS = 10_000L
+        const val GPS_STATIONARY_MIN_DISTANCE_M = 15f
+        const val GPS_STATIONARY_AFTER_MS = 5_000L
     }
 }
 
