@@ -47,41 +47,49 @@ class TripSummaryActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         val tripId = intent.getLongExtra(Extras.TRIP_ID, -1L)
-        val trip = TripRepository.get(this).getTrip(tripId)
-        if (trip == null) {
-            finish()
-            return
-        }
-
-        val date = Fmt.dateTime(trip.startTime)
-        val duration = Fmt.duration(trip.durationMillis)
-        val distance = Fmt.distance(trip.distanceMeters)
 
         setContent {
             RoadSenseTheme {
-                TripSummaryScreen(
-                    trip = trip,
-                    date = date,
-                    duration = duration,
-                    distance = distance,
-                    // Explicit intent: open the bump list for this trip
-                    onViewBumps = {
-                        startActivity(Intent(this, BumpDetailsActivity::class.java).putExtra(Extras.TRIP_ID, trip.id))
-                    },
-                    // Implicit intent: share the summary as text with any app (chooser)
-                    onShare = {
-                        val text = getString(
-                            R.string.share_text,
-                            date, duration, distance, trip.averageSpeedKmh, trip.bumpCount, trip.roadScore
-                        )
-                        val send = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, getString(R.string.share_subject))
-                            putExtra(Intent.EXTRA_TEXT, text)
-                        }
-                        startActivity(Intent.createChooser(send, getString(R.string.share_chooser)))
+                var trip by remember { mutableStateOf<Trip?>(null) }
+                LaunchedEffect(tripId) {
+                    val loaded = withContext(Dispatchers.IO) {
+                        TripRepository.get(this@TripSummaryActivity).getTrip(tripId)
                     }
-                )
+                    if (loaded == null) {
+                        finish()
+                    } else {
+                        trip = loaded
+                    }
+                }
+                val current = trip
+                if (current != null) {
+                    val date = Fmt.dateTime(current.startTime)
+                    val duration = Fmt.duration(current.durationMillis)
+                    val distance = Fmt.distance(current.distanceMeters)
+                    TripSummaryScreen(
+                        trip = current,
+                        date = date,
+                        duration = duration,
+                        distance = distance,
+                        // Explicit intent: open the bump list for this trip
+                        onViewBumps = {
+                            startActivity(Intent(this, BumpDetailsActivity::class.java).putExtra(Extras.TRIP_ID, current.id))
+                        },
+                        // Implicit intent: share the summary as text with any app (chooser)
+                        onShare = {
+                            val text = getString(
+                                R.string.share_text,
+                                date, duration, distance, current.averageSpeedKmh, current.bumpCount, current.roadScore
+                            )
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, getString(R.string.share_subject))
+                                putExtra(Intent.EXTRA_TEXT, text)
+                            }
+                            startActivity(Intent.createChooser(send, getString(R.string.share_chooser)))
+                        }
+                    )
+                }
             }
         }
     }

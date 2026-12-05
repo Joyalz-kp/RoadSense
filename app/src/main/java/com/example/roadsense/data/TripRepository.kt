@@ -169,14 +169,13 @@ abstract class AppDatabase : RoomDatabase() {
 
 /**
  * Room-backed storage for the Trip, Bump and RoutePoint tables.
- * Live trip and map reads run off the main thread; allowMainThreadQueries remains
- * for the older screens that still query on the main thread.
+ * All database work must run off the main thread.
  */
 class TripRepository private constructor(context: Context) {
 
     private val dao: TripDao = Room.databaseBuilder(
         context.applicationContext, AppDatabase::class.java, "roadsense_room.db"
-    ).addMigrations(MIGRATION_1_2).allowMainThreadQueries().build().tripDao()
+    ).addMigrations(MIGRATION_1_2).build().tripDao()
 
     fun startTrip(startTime: Long): Long = dao.insertTrip(Trip(startTime = startTime))
 

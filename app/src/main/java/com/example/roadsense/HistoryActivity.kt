@@ -47,6 +47,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.lifecycleScope
 import com.example.roadsense.data.Extras
 import com.example.roadsense.data.Fmt
 import com.example.roadsense.data.RoadScore
@@ -56,6 +57,7 @@ import com.example.roadsense.data.TripRepository
 import com.example.roadsense.ui.RoadSenseScaffold
 import com.example.roadsense.ui.theme.RoadSenseTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
@@ -90,8 +92,10 @@ class HistoryActivity : ComponentActivity() {
                     onOpenMap = { startActivity(Intent(this, RoadMapActivity::class.java)) },
                     // Runs only after the user confirms in the dialog
                     onDeleteAll = {
-                        repo.deleteAll()
-                        loadTrips()
+                        lifecycleScope.launch {
+                            withContext(Dispatchers.IO) { repo.deleteAll() }
+                            loadTrips()
+                        }
                     }
                 )
             }
@@ -104,7 +108,9 @@ class HistoryActivity : ComponentActivity() {
     }
 
     private fun loadTrips() {
-        trips = repo.getAllTrips()
+        lifecycleScope.launch {
+            trips = withContext(Dispatchers.IO) { repo.getAllTrips() }
+        }
     }
 }
 
