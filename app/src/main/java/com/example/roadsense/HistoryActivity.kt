@@ -252,9 +252,18 @@ fun RoadMapView(
     interactive: Boolean = true,
     fitCamera: Boolean = true
 ) {
+    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    var cameraFitted by remember { mutableStateOf(false) }
+    val cameraFitted = remember { booleanArrayOf(false) }
     val mapHolder = remember { arrayOfNulls<MapView>(1) }
+    var osmReady by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            prepareOsmdroid(context)
+        }
+        osmReady = true
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -275,11 +284,16 @@ fun RoadMapView(
         }
     }
 
+    if (!osmReady) {
+        Box(modifier)
+        return
+    }
+
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
             // User-agent must be set before the MapView constructor, or OSM tiles return 403.
-            prepareOsmdroid(ctx)
+            applyOsmUserAgent(Configuration.getInstance())
             MapView(ctx).apply {
                 // Re-apply after construction in case anything reset the stored agent.
                 applyOsmUserAgent(Configuration.getInstance())
@@ -296,9 +310,9 @@ fun RoadMapView(
         },
         update = { view ->
             populateMap(view, trips, routePoints)
-            if (fitCamera && !cameraFitted) {
+            if (fitCamera && !cameraFitted[0]) {
                 frameMap(view, routePoints)
-                cameraFitted = true
+                cameraFitted[0] = true
             }
         }
     )
