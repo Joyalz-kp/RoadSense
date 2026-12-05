@@ -10,3 +10,11 @@
 #-keepclassmembers class fqcn.of.javascript.interface.for.webview {
 #   public *;
 #}
+
+# Keep osmdroid (MapView, tile cache, and the mNormalizedUserAgent field
+# that RoadSense sets by reflection so OSM tiles are not blocked).
+-keep class org.osmdroid.** { *; }
+-dontwarn org.osmdroid.**
+-keepclassmembers class org.osmdroid.** {
+    java.lang.String mNormalizedUserAgent;
+}
